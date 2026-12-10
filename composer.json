@@ -25,7 +25,7 @@
         "htmlburger/carbon-fields": "^3.2"
     },
     "suggest": {
-        "wp-graphql/wp-graphql": "Required at runtime (1.14+ or 2.x). Install it as a WordPress plugin (wordpress.org or wpackagist-plugin/wp-graphql)."
+        "wp-graphql/wp-graphql": "Required at runtime (2.x, or 1.x). Install it as a WordPress plugin (wordpress.org or wpackagist-plugin/wp-graphql)."
     },
     "config": {
         "sort-packages": true

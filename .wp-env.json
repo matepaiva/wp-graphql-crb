@@ -7,18 +7,12 @@
     "."
   ],
   "mappings": {
-    "wp-content/mu-plugins/wp-graphql-crb-fixtures.php": "./tests/fixtures/fixtures.php"
+    "wp-content/mu-plugins": "./tests/mu-plugins"
   },
   "config": {
     "WP_DEBUG": true,
     "GRAPHQL_DEBUG": true
   },
-  "env": {
-    "development": {
-      "port": 8890
-    },
-    "tests": {
-      "port": 8891
-    }
-  }
+  "port": 8890,
+  "testsEnvironment": false
 }
