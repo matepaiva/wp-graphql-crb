@@ -6,6 +6,8 @@ use Carbon_Fields\Container\Container as CrbContainer;
 use Carbon_Fields\REST_API\Decorator;
 use GraphQL\Type\Definition\ResolveInfo;
 use WPGraphQL\AppContext;
+use WPGraphQL\Model\Model;
+use WPGraphQL\Model\Post as PostModel;
 
 class Container
 {
@@ -19,14 +21,36 @@ class Container
    */
   private $fields;
 
-  private static $is_first_time = true;
+  /**
+   * Whether the shared object types are hooked into `graphql_register_types`.
+   *
+   * The hook runs on every schema build, so the types are registered again
+   * whenever WPGraphQL rebuilds its schema (e.g. after `WPGraphQL::clear_schema()`).
+   *
+   * @var bool
+   */
+  private static $static_types_hooked = false;
 
-  private static $is_first_time_theme_options = true;
+  /**
+   * @var bool
+   */
+  private static $theme_options_types_hooked = false;
 
   public function __construct(CrbContainer $container)
   {
     $this->container = $container;
     $this->fields = $this->getFields();
+
+    if (!self::$static_types_hooked) {
+      self::$static_types_hooked = true;
+      \add_action('graphql_register_types', [self::class, 'registerStaticObjectTypes'], 5);
+    }
+
+    if ($this->container->type === 'theme_options' && !self::$theme_options_types_hooked) {
+      self::$theme_options_types_hooked = true;
+      \add_action('graphql_register_types', [self::class, 'registerStaticThemeOptionObjectTypes'], 5);
+    }
+
     \add_action('graphql_register_types', [$this, 'graphqlRegisterTypes']);
   }
 
@@ -52,16 +76,6 @@ class Container
 
   public function graphqlRegisterTypes()
   {
-    if (Container::$is_first_time) {
-      Container::$is_first_time = false;
-      Container::registerStaticObjectTypes();
-    }
-
-    if ($this->container->type === 'theme_options' && Container::$is_first_time_theme_options) {
-      Container::$is_first_time_theme_options = false;
-      Container::registerStaticThemeOptionObjectTypes();
-    }
-
     $this->registerFields();
   }
 
@@ -172,41 +186,85 @@ class Container
     return function ($cb) use ($field) {
       switch ($this->container->type) {
         case 'post_meta':
-          return function ($post, $args, AppContext $context, ResolveInfo $info) use ($field, $cb) {
-            $value = carbon_get_post_meta(self::getDatabaseId($post, 'ID'), $field->getBaseName());
-            return $cb($value, $field, $this, $args, $context, $info);
+          $getter = function ($post) use ($field) {
+            return carbon_get_post_meta(self::getDatabaseId($post, 'ID'), $field->getBaseName());
           };
+          break;
 
         case 'term_meta':
-          return function ($term, $args, AppContext $context, ResolveInfo $info) use ($field, $cb) {
-            $value = carbon_get_term_meta(self::getDatabaseId($term, 'term_id'), $field->getBaseName());
-            return $cb($value, $field, $this, $args, $context, $info);
+          $getter = function ($term) use ($field) {
+            return carbon_get_term_meta(self::getDatabaseId($term, 'term_id'), $field->getBaseName());
           };
+          break;
 
         case 'user_meta':
-          return function ($user, $args, AppContext $context, ResolveInfo $info) use ($field, $cb) {
-            $value = carbon_get_user_meta(self::getDatabaseId($user, 'userId'), $field->getBaseName());
-            return $cb($value, $field, $this, $args, $context, $info);
+          $getter = function ($user) use ($field) {
+            return carbon_get_user_meta(self::getDatabaseId($user, 'userId'), $field->getBaseName());
           };
+          break;
 
         case 'comment_meta':
-          return function ($comment, $args, AppContext $context, ResolveInfo $info) use ($field, $cb) {
-            $value = carbon_get_comment_meta(self::getDatabaseId($comment, 'comment_ID'), $field->getBaseName());
-            return $cb($value, $field, $this, $args, $context, $info);
+          $getter = function ($comment) use ($field) {
+            return carbon_get_comment_meta(self::getDatabaseId($comment, 'comment_ID'), $field->getBaseName());
           };
+          break;
 
         case 'theme_options':
-          return function ($_, $args, AppContext $context, ResolveInfo $info) use ($field, $cb) {
-            $value = carbon_get_theme_option($field->getBaseName());
-            return $cb($value, $field, $this, $args, $context, $info);
+          $getter = function () use ($field) {
+            return carbon_get_theme_option($field->getBaseName());
           };
+          break;
 
         default:
           return function () {
             return null;
           };
       }
+
+      return function ($source, $args, AppContext $context, ResolveInfo $info) use ($field, $cb, $getter) {
+        if (!$this->isVisible($source, $field)) {
+          return null;
+        }
+
+        return $cb($getter($source), $field, $this, $args, $context, $info);
+      };
     };
+  }
+
+  /**
+   * Whether the current user may read this field on this source object.
+   *
+   * WPGraphQL models are "public", "restricted" or "private":
+   * - "private" models are hidden from the current user: never resolve.
+   * - "restricted" posts are password-protected posts (for visitors) or
+   *   unpublished posts of someone else (for users who cannot edit them).
+   *   WPGraphQL nulls their content, so Carbon Fields are not resolved either.
+   * - "restricted" users and comments are the public view visitors get of an
+   *   author profile or an approved comment, so their fields are resolved,
+   *   as they were before.
+   *
+   * Theme options have no model, so they are public unless the
+   * `wp_graphql_crb_is_field_visible` filter says otherwise.
+   */
+  private function isVisible($source, Field $field)
+  {
+    $visible = true;
+
+    if ($source instanceof Model) {
+      $visibility = $source->get_visibility();
+      $visible = 'private' !== $visibility
+        && !('restricted' === $visibility && $source instanceof PostModel);
+    }
+
+    /**
+     * Filters whether a Carbon Fields field is resolved for the current request.
+     *
+     * @param bool         $visible   Default visibility.
+     * @param Field        $field     The wrapped Carbon Fields field.
+     * @param CrbContainer $container The Carbon Fields container.
+     * @param mixed        $source    The GraphQL source (a WPGraphQL model, or [] for theme options).
+     */
+    return (bool) apply_filters('wp_graphql_crb_is_field_visible', $visible, $field, $this->container, $source);
   }
 
   private function getGraphQLRoot()

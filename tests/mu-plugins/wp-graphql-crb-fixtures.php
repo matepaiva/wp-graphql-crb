@@ -10,6 +10,12 @@ use Carbon_Fields\Container\Container;
 use Carbon_Fields\Field\Field;
 use WpGraphQLCrb\Container as GraphQLContainer;
 
+// wp-env loads this file as a mu-plugin and the PHPUnit bootstrap requires it too.
+if (defined('WP_GRAPHQL_CRB_FIXTURES_LOADED')) {
+  return;
+}
+define('WP_GRAPHQL_CRB_FIXTURES_LOADED', true);
+
 add_action('after_setup_theme', function () {
   if (class_exists('\\Carbon_Fields\\Carbon_Fields')) {
     \Carbon_Fields\Carbon_Fields::boot();
@@ -41,6 +47,20 @@ add_action('carbon_fields_register_fields', function () {
           ['type' => 'post', 'post_type' => 'page'],
         ]),
         Field::make('separator', 'crb_separator'),
+        Field::make('html', 'crb_html')->set_html('<p>Admin-only markup</p>'),
+        // Other scalar-valued field types (all resolve as String).
+        Field::make('textarea', 'crb_textarea'),
+        Field::make('date', 'crb_date'),
+        Field::make('date_time', 'crb_date_time'),
+        Field::make('time', 'crb_time'),
+        Field::make('color', 'crb_color'),
+        Field::make('file', 'crb_file'),
+        Field::make('file', 'crb_file_url')->set_value_type('url'),
+        Field::make('oembed', 'crb_oembed'),
+        Field::make('radio', 'crb_radio')->set_options(['left' => 'Left', 'right' => 'Right']),
+        Field::make('radio_image', 'crb_radio_image')->set_options(['one' => 'https://example.test/one.png', 'two' => 'https://example.test/two.png']),
+        Field::make('hidden', 'crb_hidden'),
+        Field::make('sidebar', 'crb_sidebar'),
         Field::make('complex', 'crb_sections')
           ->add_fields('hero', [
             Field::make('text', 'title'),
@@ -80,6 +100,8 @@ add_action('carbon_fields_register_fields', function () {
     Container::make('theme_options', 'CRB Test Theme Options')
       ->add_fields([
         Field::make('text', 'crb_site_tagline'),
+        Field::make('header_scripts', 'crb_header_scripts'),
+        Field::make('footer_scripts', 'crb_footer_scripts'),
         Field::make('complex', 'crb_social_links')->add_fields([
           Field::make('text', 'network'),
           Field::make('text', 'url'),
