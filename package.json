@@ -1,0 +1,15 @@
+{
+  "name": "wp-graphql-crb-dev",
+  "private": true,
+  "description": "Development tooling for wp-graphql-crb (not published to npm)",
+  "license": "MIT",
+  "scripts": {
+    "env:start": "wp-env start",
+    "env:stop": "wp-env stop",
+    "env:destroy": "wp-env destroy",
+    "test": "wp-env run cli --env-cwd=wp-content/plugins/wp-graphql-crb wp eval-file tests/smoke-test.php"
+  },
+  "devDependencies": {
+    "@wordpress/env": "12.2.0"
+  }
+}
