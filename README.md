@@ -20,7 +20,7 @@ Wrap a container with `WpGraphQLCrb\Container::register()` and every field in it
 
 | wp-graphql-crb          | WPGraphQL                                    | Carbon Fields      | PHP                           | WordPress |
 | ----------------------- | -------------------------------------------- | ------------------ | ----------------------------- | --------- |
-| `master` (next release) | **2.x** (tested 2.30), 1.x (tested 1.32)     | 3.2+ (tested 3.6)  | 7.4 – 8.4 (tests on 8.1, 8.3, 8.4) | 6.0+      |
+| `master` (next release) | **2.x** (tested 2.30), 1.x (tested 1.32)     | 3.2+ (tested 3.6)  | 7.4 – 8.4 (tested on 7.4, 8.1, 8.3, 8.4) | 6.0+      |
 | 0.0.x                   | 1.x only                                     | 3.2+               | 7.4 – 8.0                     | 5.x       |
 
 Post types and taxonomies must be exposed to WPGraphQL (`show_in_graphql`) for their fields to show up.
@@ -133,11 +133,16 @@ query Post($id: ID!) {
 
 | Carbon Fields field                                               | GraphQL type                                                                    |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `text`, `textarea`, `color`, `date`, `time`, `oembed`, `file`, …  | `String`                                                                        |
+| `text`, `textarea`, `hidden`                                      | `String`                                                                        |
 | `text` with `->set_attribute('type', 'number')`                   | `Float`                                                                         |
 | `rich_text`                                                       | `String` (HTML, filtered through `the_content`)                                 |
+| `date`, `date_time`, `time`                                       | `String`, in the field's storage format (`Y-m-d`, `Y-m-d H:i:s`, `H:i:s` by default) |
+| `color`                                                           | `String` (e.g. `#FF6600`)                                                       |
+| `oembed`                                                          | `String` (the URL; the embed HTML is not rendered)                              |
+| `file`                                                            | `String`: the attachment ID, or the URL with `->set_value_type('url')`          |
 | `checkbox`                                                        | `Boolean`                                                                       |
 | `select`, `radio`                                                 | `Crb_Select { id value label }`                                                 |
+| `radio_image`                                                     | `String` (the selected option key)                                              |
 | `multiselect`                                                     | `[Crb_Select]`                                                                  |
 | `set`                                                             | `[Crb_Set { id value label }]` (every option; `value` says if it is selected)   |
 | `map`                                                             | `Crb_Map { value lat lng zoom address }`                                        |
@@ -146,21 +151,58 @@ query Post($id: ID!) {
 | `media_gallery`                                                   | `[MediaItem]`                                                                   |
 | `association`                                                     | `[Post]`, `[Page]`, `[Category]`, `[User]`, …, or a `Union_<field>` union for several types |
 | `complex`                                                         | `[Complex_<field>]`, nested complex fields included, plus `_type` (the group name) |
-| `html`, `separator`                                               | not exposed                                                                     |
+| `sidebar`                                                         | `String` (the sidebar ID; widgets are not rendered)                             |
+| `header_scripts`, `footer_scripts`                                | `String` (the raw markup)                                                       |
+| `html`, `separator`                                               | not exposed (admin-only markup)                                                 |
+| `gravity_form`, custom field types                                | `String` (the raw stored value); not covered by the tests                       |
 
-Two filters change the mapping:
+Every row above except the last one is covered by the integration tests. Use the filters below to give a field type a richer GraphQL type (for example a `MediaItem` for `file`).
+
+### Filters
 
 ```php
 // Change the GraphQL type of a Carbon Fields field type.
+// $graphql_type is a type name ('String', 'Crb_Select', …) or ['list_of' => 'TypeName'].
 add_filter('wp_graphql_crb_type', function ($graphql_type, $crb_type) {
-  return $graphql_type;
+  return $crb_type === 'hidden' ? 'Boolean' : $graphql_type;
 }, 10, 2);
 
-// Pick another WpGraphQLCrb\MetaResolver method for a GraphQL type.
+// Pick another WpGraphQLCrb\MetaResolver method (getScalar, getFloat, getSelect, getMap, getNull, …)
+// for a GraphQL type.
 add_filter('wp_graphql_crb_resolver_name', function ($resolver_name, $graphql_type) {
   return $resolver_name;
 }, 10, 2);
+
+// Decide whether a field is resolved for the current request (see "Permissions").
+add_filter('wp_graphql_crb_is_field_visible', function ($visible, $field, $container, $source) {
+  return $visible;
+}, 10, 4);
 ```
+
+### Permissions
+
+Carbon Fields follow WPGraphQL's own model visibility, so a field is never returned on content the current user cannot read:
+
+| Content                                                              | Visitor          | Logged-in users                                           |
+| -------------------------------------------------------------------- | ---------------- | --------------------------------------------------------- |
+| Published posts, terms                                               | ✅ fields         | ✅ fields                                                  |
+| Drafts, pending and private posts                                    | node is `null`   | Owner and editors: ✅. Other authors/contributors: node is restricted, fields `null` |
+| Password-protected posts                                             | node is restricted, fields `null` | Editors/admins: ✅. Others: fields `null` |
+| Users with published content (author profiles)                       | ✅ fields         | ✅ fields                                                  |
+| Users without published content                                      | node is `null`   | Themselves and admins: ✅. Others: hidden                  |
+| Approved comments                                                    | ✅ fields         | ✅ fields                                                  |
+| Unapproved comments                                                  | hidden           | Moderators: ✅                                             |
+| Theme options                                                        | ✅ fields         | ✅ fields                                                  |
+
+**Theme options are public**, like the site title: do not store secrets in a `theme_options` container you register with this plugin. To restrict them (or any field), use the `wp_graphql_crb_is_field_visible` filter:
+
+```php
+add_filter('wp_graphql_crb_is_field_visible', function ($visible, $field, $container) {
+  return $container->type === 'theme_options' ? is_user_logged_in() : $visible;
+}, 10, 3);
+```
+
+Versions up to 0.0.7 had no visibility check: fields were returned on password-protected posts, and on other authors' drafts for logged-in authors (see the [changelog](CHANGELOG.md)).
 
 ### Theme options
 
@@ -175,22 +217,28 @@ Carbon Fields' `set_conditional_logic()` only controls the admin UI, so it is no
 You need Docker, Node.js 20+ and Composer (or the `composer` Docker image).
 
 ```bash
-composer update           # installs Carbon Fields into vendor/
+composer update           # Carbon Fields + PHPUnit into vendor/ (resolved for PHP 7.4+)
 npm install
 npm run env:start         # WordPress + WPGraphQL 2.x on http://localhost:8890 (admin / password)
-npm test                  # seeds fixtures and runs the GraphQL smoke test
+npm test                  # PHPUnit integration tests, then the HTTP end-to-end tests
+npm run test:phpunit      # only PHPUnit; extra arguments: npm run test:phpunit -- --filter PermissionsTest
+npm run test:e2e          # only the HTTP tests
 ```
 
-The fixtures are in [`tests/mu-plugins/wp-graphql-crb-fixtures.php`](tests/mu-plugins/wp-graphql-crb-fixtures.php), loaded as a mu-plugin, and the assertions are in [`tests/smoke-test.php`](tests/smoke-test.php). To test against another WPGraphQL or PHP version, create a `.wp-env.override.json` (git-ignored):
+- **Integration tests** ([`tests/phpunit/`](tests/phpunit)) run with PHPUnit 9.6 on the WordPress core test library that wp-env ships, inside the wp-env CLI container. Each test runs in a rolled-back transaction, on a separate `wordpress_phpunit` database, so the development site is never wiped. They cover every field type, every container type, permissions, the public filters, serialization and schema rebuilds. Deprecations raised by this plugin's own code fail the test; those from WordPress, WPGraphQL or Carbon Fields are ignored.
+- **HTTP end-to-end tests** ([`tests/e2e/`](tests/e2e)) seed the development site, then send real `POST /graphql` requests, as a visitor and as an administrator authenticated with an application password.
+- **Fixtures**: the containers used by both suites are registered in [`tests/mu-plugins/wp-graphql-crb-fixtures.php`](tests/mu-plugins/wp-graphql-crb-fixtures.php), loaded as a mu-plugin.
+
+To test against another WPGraphQL or PHP version, create a `.wp-env.override.json` (git-ignored) and restart wp-env:
 
 ```json
 {
-  "phpVersion": "8.1",
+  "phpVersion": "7.4",
   "plugins": ["https://downloads.wordpress.org/plugin/wp-graphql.1.32.1.zip", "."]
 }
 ```
 
-CI runs PHP lint on 7.4–8.4 and the smoke test against WPGraphQL 2.x and 1.x. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+CI runs `php -l` on PHP 7.4–8.4, then both test suites against WPGraphQL 2.30 (PHP 7.4, 8.1, 8.3, 8.4) and WPGraphQL 1.32.1 (PHP 7.4, 8.1). See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## Contributing
 

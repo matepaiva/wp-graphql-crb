@@ -5,7 +5,7 @@
 	bootstrap="tests/phpunit/bootstrap.php"
 	colors="true"
 	beStrictAboutTestsThatDoNotTestAnything="true"
-	convertDeprecationsToExceptions="true"
+	convertDeprecationsToExceptions="false"
 >
 	<testsuites>
 		<testsuite name="integration">

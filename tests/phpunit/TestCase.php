@@ -14,6 +14,7 @@ abstract class TestCase extends \WP_UnitTestCase
   public function set_up()
   {
     parent::set_up();
+    $this->failOnOwnDeprecations();
     wp_set_current_user(0);
     \WPGraphQL::clear_schema();
   }
@@ -21,7 +22,35 @@ abstract class TestCase extends \WP_UnitTestCase
   public function tear_down()
   {
     \WPGraphQL::clear_schema();
+    restore_error_handler();
     parent::tear_down();
+  }
+
+  /**
+   * Turn PHP deprecations raised by this plugin's own code into test failures.
+   *
+   * Deprecations from WordPress, WPGraphQL (and its bundled libraries) or
+   * Carbon Fields are ignored: they are not ours to fix, and some of them
+   * (e.g. PHP 8.4 "implicitly nullable" notices in WPGraphQL) would otherwise
+   * fail every test on new PHP versions.
+   */
+  private function failOnOwnDeprecations(): void
+  {
+    $own_paths = [dirname(__DIR__, 2) . '/src/', dirname(__DIR__, 2) . '/wp-graphql-crb.php'];
+    $previous = null;
+
+    $previous = set_error_handler(function ($errno, $errstr, $errfile = '', $errline = 0) use (&$previous, $own_paths) {
+      if (E_DEPRECATED === $errno || E_USER_DEPRECATED === $errno) {
+        foreach ($own_paths as $path) {
+          if (0 === strpos((string) $errfile, $path)) {
+            throw new \ErrorException($errstr, 0, $errno, $errfile, $errline);
+          }
+        }
+        return true;
+      }
+
+      return is_callable($previous) ? $previous($errno, $errstr, $errfile, $errline) : false;
+    });
   }
 
   /**

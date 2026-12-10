@@ -27,3 +27,4 @@ tests_add_filter('muplugins_loaded', function () use ($plugin_dir) {
 });
 
 require $tests_dir . '/includes/bootstrap.php';
+

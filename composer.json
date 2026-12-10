@@ -21,27 +21,21 @@
         "issues": "https://github.com/matepaiva/wp-graphql-crb/issues",
         "source": "https://github.com/matepaiva/wp-graphql-crb"
     },
-    "autoload": {
-        "psr-4": {
-            "WpGraphQLCrb\\": "src/"
-        }
-    },
     "require": {
         "php": ">=7.4",
         "htmlburger/carbon-fields": "^3.2"
     },
-    "suggest": {
-        "wp-graphql/wp-graphql": "Required at runtime (2.x, or 1.x). Install it as a WordPress plugin (wordpress.org or wpackagist-plugin/wp-graphql)."
-    },
-    "config": {
-        "platform": {
-            "php": "7.4.33"
-        },
-        "sort-packages": true
-    },
     "require-dev": {
         "phpunit/phpunit": "^9.6",
         "yoast/phpunit-polyfills": "^2.0"
+    },
+    "suggest": {
+        "wp-graphql/wp-graphql": "Required at runtime (2.x, or 1.x). Install it as a WordPress plugin (wordpress.org or wpackagist-plugin/wp-graphql)."
+    },
+    "autoload": {
+        "psr-4": {
+            "WpGraphQLCrb\\": "src/"
+        }
     },
     "autoload-dev": {
         "psr-4": {
@@ -50,5 +44,11 @@
     },
     "scripts": {
         "test": "phpunit"
+    },
+    "config": {
+        "platform": {
+            "php": "7.4.33"
+        },
+        "sort-packages": true
     }
 }

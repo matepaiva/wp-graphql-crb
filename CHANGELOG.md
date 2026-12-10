@@ -6,7 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Modernization release: WPGraphQL 2.x, current Carbon Fields 3.x and PHP 8.1–8.4.
+Modernization release: WPGraphQL 2.x, current Carbon Fields 3.x and PHP 7.4–8.4.
+
+### Security
+
+- **Carbon Fields now follow WPGraphQL's model visibility.** Until 0.0.7, fields were resolved on every node WPGraphQL returned, including "restricted" nodes whose content WPGraphQL hides, so they leaked:
+  - on **password-protected posts**, to visitors and to any user without `edit_others_posts`;
+  - on **other users' drafts and pending posts**, to logged-in authors and contributors (WPGraphQL 2 returns those nodes as restricted).
+
+  Fields are now resolved only on public post models, and never on private models. Users and comments still resolve on their public view (author profiles, approved comments), as before. Theme options stay public by design. Covered by integration and HTTP tests.
 
 ### Added
 
@@ -14,8 +22,12 @@ Modernization release: WPGraphQL 2.x, current Carbon Fields 3.x and PHP 8.1–8.
 - Support for the Carbon Fields **`map` field** as a new `Crb_Map` type with `value`, `lat`, `lng`, `zoom` and `address` ([#15](https://github.com/matepaiva/wp-graphql-crb/issues/15)).
 - A `_type` field on complex-field object types, which returns the group name, so clients can tell apart entries of complex fields with several groups.
 - `image` fields with `->set_value_type('url')` now resolve as `String` (the URL). They used to resolve to a `MediaItem` that was always `null`.
-- A reproducible test environment (`@wordpress/env` + Docker) and an end-to-end smoke test covering post meta, term meta, user meta, comment meta, theme options, complex, nested complex, association, select/multiselect/set, map, image and media gallery fields.
-- A GitHub Actions CI workflow: PHP lint on PHP 7.4–8.4, plus the smoke test against WPGraphQL 2.x (PHP 8.1, 8.3, 8.4) and WPGraphQL 1.x (PHP 8.1).
+- A `wp_graphql_crb_is_field_visible` filter to decide whether a field is resolved for the current request (for example, to restrict theme options to logged-in users).
+- A reproducible test environment (`@wordpress/env` + Docker) with:
+  - a PHPUnit integration suite on the WordPress core test library (57 tests) covering every field type, every container type, permissions, the `wp_graphql_crb_type` / `wp_graphql_crb_resolver_name` / `wp_graphql_crb_is_field_visible` filters, serialization and schema rebuilds;
+  - HTTP end-to-end tests that send real `POST /graphql` requests as a visitor and with an application password.
+- A GitHub Actions CI workflow: PHP lint on PHP 7.4–8.4, plus both test suites against WPGraphQL 2.30 (PHP 7.4, 8.1, 8.3, 8.4) and WPGraphQL 1.32.1 (PHP 7.4, 8.1).
+- README: a field type mapping for every Carbon Fields type, and a permissions table.
 - `LICENSE` (MIT) and this changelog.
 
 ### Changed
@@ -29,6 +41,8 @@ Modernization release: WPGraphQL 2.x, current Carbon Fields 3.x and PHP 8.1–8.
 - `composer.lock` is no longer committed, because this package is a library.
 
 ### Fixed
+
+- The shared object types (`Crb_Select`, `Crb_Set`, `Crb_Map`, `Crb_ThemeOptions`) were registered once per PHP process, so any schema rebuild in the same process (`WPGraphQL::clear_schema()`) broke every field that used them.
 
 - PHP 8.2+ "creation of dynamic property" deprecations in `Container` and `Field`. Ported from the [workmedia/wp-graphql-crb](https://github.com/workmedia/wp-graphql-crb) fork by Leonardo Martelotte (MIT).
 - `Field` serialization. The fork's `__sleep`/`__wakeup` approach (credit: Leonardo Martelotte) is replaced by `__serialize`/`__unserialize`, which keeps the nested complex type prefix and still accepts payloads from older versions.
