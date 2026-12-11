@@ -9,7 +9,7 @@
     "env:destroy": "wp-env destroy",
     "test": "npm run test:phpunit && npm run test:e2e",
     "test:phpunit": "wp-env run cli --env-cwd=wp-content/plugins/wp-graphql-crb vendor/bin/phpunit",
-    "test:e2e": "node --test tests/e2e/"
+    "test:e2e": "node --test \"tests/e2e/*.test.mjs\""
   },
   "devDependencies": {
     "@wordpress/env": "12.2.0"
