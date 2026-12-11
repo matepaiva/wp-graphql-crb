@@ -15,17 +15,44 @@ class Field
    */
   private $field;
 
+  /**
+   * Prefix used to build the GraphQL type name of nested complex fields.
+   *
+   * @var string
+   */
+  private $recursiveType;
+
   private static $blacklisted_fields = ['html', 'separator'];
 
-  public function __construct(CrbField $field, String $recursiveType)
+  public function __construct(CrbField $field, string $recursiveType = '')
   {
     $this->field = $field;
     $this->recursiveType = $recursiveType;
   }
 
-  static public function create(CrbField $field, String $recursiveType = '')
+  /**
+   * Serialization support (PHP 7.4+ API, supersedes __sleep/__wakeup).
+   *
+   * Payloads produced by older versions, which had no declared
+   * `recursiveType` property, unserialize with an empty prefix.
+   */
+  public function __serialize(): array
   {
-    return new Self($field, $recursiveType);
+    return [
+      'field' => $this->field,
+      'recursiveType' => $this->recursiveType,
+    ];
+  }
+
+  public function __unserialize(array $data): void
+  {
+    $this->field = $data['field'] ?? null;
+    $this->recursiveType = (string) ($data['recursiveType'] ?? '');
+  }
+
+  static public function create(CrbField $field, string $recursiveType = '')
+  {
+    return new self($field, $recursiveType);
   }
 
   public function getDescription()
@@ -35,7 +62,7 @@ class Field
 
   public function isCompatible()
   {
-    return !\in_array($this->getCrbType(), Field::$blacklisted_fields);
+    return !\in_array($this->getCrbType(), Field::$blacklisted_fields, true);
   }
 
   public function getType()
@@ -50,37 +77,42 @@ class Field
       case 'select':
         $type = 'Crb_Select';
         break;
-      
+
       case 'image':
-        $type = 'mediaItem';
+        // `->set_value_type('url')` stores the URL instead of the attachment ID.
+        $type = $this->getValueType() === 'url' ? 'String' : 'mediaItem';
         break;
-      
+
       case 'multiselect':
         $type = ['list_of' => 'Crb_Select'];
         break;
-        
+
       case 'set':
         $type = ['list_of' => 'Crb_Set'];
         break;
-        
+
       case 'media_gallery':
         $type = ['list_of' => 'mediaItem'];
         break;
-        
+
       case 'association':
         $type = ['list_of' => $this->getTypeFromAssociation()];
         break;
-        
+
       case 'complex':
         $type = ['list_of' => $this->getTypeFromComplex()];
         break;
-        
+
       case 'checkbox':
         $type = 'Boolean';
         break;
 
+      case 'map':
+        $type = 'Crb_Map';
+        break;
+
       default:
-      $type = 'String';
+        $type = 'String';
     }
 
     return apply_filters('wp_graphql_crb_type', $type, $this->getCrbType());
@@ -101,8 +133,17 @@ class Field
     return [MetaResolver::class, $this->getResolverName()];
   }
 
-  public function getFields() {
+  public function getFields()
+  {
     return $this->field->get_fields();
+  }
+
+  /**
+   * The Carbon Fields `value_type` of file/image fields ('id' or 'url'), null for other fields.
+   */
+  public function getValueType()
+  {
+    return property_exists($this->field, 'value_type') ? $this->field->value_type : null;
   }
 
   private function getTextType()
@@ -141,38 +182,43 @@ class Field
       $type = json_encode($type);
     }
 
-    switch ($type) {
-      case 'String':
-      case 'Boolean':
+    // GraphQL type names are case-insensitive in WPGraphQL's type registry.
+    switch (strtolower($type)) {
+      case 'string':
+      case 'boolean':
         $resolver_name = 'getScalar';
         break;
 
-      case 'Float':
+      case 'float':
         $resolver_name = 'getFloat';
         break;
-        
-      case 'mediaItem':
+
+      case 'mediaitem':
         $resolver_name = 'getMediaItem';
         break;
-      
-      case '{"list_of":"mediaItem"}':
+
+      case '{"list_of":"mediaitem"}':
         $resolver_name = 'getMediaGallery';
         break;
-        
-      case '{"list_of":"Crb_Set"}':
+
+      case '{"list_of":"crb_set"}':
         $resolver_name = 'getSet';
         break;
-        
-      case 'Crb_Select':
+
+      case 'crb_select':
         $resolver_name = 'getSelect';
         break;
-        
-      case '{"list_of":"Crb_Select"}':
+
+      case '{"list_of":"crb_select"}':
         $resolver_name = 'getMultiSelect';
         break;
-        
+
+      case 'crb_map':
+        $resolver_name = 'getMap';
+        break;
+
       default:
-      $resolver_name = 'getNull';
+        $resolver_name = 'getNull';
     }
 
     return apply_filters('wp_graphql_crb_resolver_name', $resolver_name, $type);
@@ -182,28 +228,30 @@ class Field
   {
     $types = $this->field->get_types();
 
-    if (count($types) === 1) {
-      [$type] = $types;
+    // Post types / taxonomies that are not exposed to GraphQL have no type name.
+    $type_names = array_values(array_unique(array_filter(
+      array_map([$this, 'getGraphQLTypeFromAssociationType'], $types)
+    )));
 
-      return $this->getGraphQLTypeFromAssociationType($type);
+    if (count($type_names) === 1) {
+      return $type_names[0];
     }
 
-    $type_names = array_map([$this, 'getGraphQLTypeFromAssociationType'], $types);
     $union_name = 'Union_' . $this->field->get_base_name();
 
     register_graphql_union_type($union_name, [
       'typeNames' => $type_names,
       'resolveType' => function ($object) {
         if ($object instanceof Post) {
-          $graphql_single_name = \get_post_type_object($object->post_type)->graphql_single_name;
+          $post_type_object = \get_post_type_object($object->post_type);
 
-          return ucfirst($graphql_single_name);
+          return isset($post_type_object->graphql_single_name) ? ucfirst($post_type_object->graphql_single_name) : null;
         }
 
         if ($object instanceof Term) {
-          $taxonomy_name = \get_taxonomy($object->taxonomyName)->graphql_single_name;
+          $taxonomy = \get_taxonomy($object->taxonomyName);
 
-          return ucfirst($taxonomy_name);
+          return isset($taxonomy->graphql_single_name) ? ucfirst($taxonomy->graphql_single_name) : null;
         }
 
         if ($object instanceof Comment) {
@@ -214,7 +262,7 @@ class Field
           return 'User';
         }
 
-        return '';
+        return null;
       }
     ]);
 
@@ -226,8 +274,12 @@ class Field
     $complex_prefix = $this->recursiveType ? $this->recursiveType : 'Complex';
     $type = $complex_prefix . '_' . $this->getBaseName();
 
-    $fields = array_reduce($this->field->get_fields(), function($fields, $f) use ($type) {
+    $fields = array_reduce($this->field->get_fields(), function ($fields, $f) use ($type) {
       $field = Field::create($f, $type);
+
+      if (!$field->isCompatible()) {
+        return $fields;
+      }
 
       $fields[$field->getBaseName()] = [
         'type' => $field->getType(),
@@ -236,6 +288,11 @@ class Field
 
       return $fields;
     }, []);
+
+    $fields['_type'] = [
+      'type' => 'String',
+      'description' => \__('The name of the complex field group this entry belongs to', 'wp-graphql-crb'),
+    ];
 
     register_graphql_object_type($type, [
       'description' => $this->getDescription(),
@@ -249,16 +306,18 @@ class Field
   {
     switch ($type['type']) {
       case 'post':
-        return \get_post_type_object($type['post_type'])->graphql_single_name;
+        $post_type_object = \get_post_type_object($type['post_type']);
+        return isset($post_type_object->graphql_single_name) ? ucfirst($post_type_object->graphql_single_name) : null;
 
       case 'term':
-        return \get_taxonomy($type['taxonomy'])->graphql_single_name;
+        $taxonomy = \get_taxonomy($type['taxonomy']);
+        return isset($taxonomy->graphql_single_name) ? ucfirst($taxonomy->graphql_single_name) : null;
 
       case 'user':
-        return 'user';
+        return 'User';
 
       case 'comment':
-        return 'comment';
+        return 'Comment';
 
       default:
         return $type['type'];

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/wp-env.json",
+  "core": null,
+  "phpVersion": "8.3",
+  "plugins": [
+    "https://downloads.wordpress.org/plugin/wp-graphql.2.30.0.zip",
+    "."
+  ],
+  "mappings": {
+    "wp-content/mu-plugins": "./tests/mu-plugins"
+  },
+  "config": {
+    "WP_DEBUG": true,
+    "GRAPHQL_DEBUG": true
+  },
+  "port": 8890,
+  "testsEnvironment": false
+}

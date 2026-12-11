@@ -1,21 +1,54 @@
 {
     "name": "matepaiva/wp-graphql-crb",
-    "description": "Wordpress wrapper to expose Carbon Fields to WpGraphQL queries",
+    "description": "Expose Carbon Fields containers (post meta, term meta, user meta, comment meta and theme options) to WPGraphQL",
     "type": "library",
     "license": "MIT",
+    "keywords": [
+        "wordpress",
+        "graphql",
+        "wpgraphql",
+        "carbon-fields",
+        "headless"
+    ],
+    "homepage": "https://github.com/matepaiva/wp-graphql-crb",
     "authors": [
         {
             "name": "Matheus Paiva",
             "email": "mmccpp@gmail.com"
         }
     ],
+    "support": {
+        "issues": "https://github.com/matepaiva/wp-graphql-crb/issues",
+        "source": "https://github.com/matepaiva/wp-graphql-crb"
+    },
+    "require": {
+        "php": ">=7.4",
+        "htmlburger/carbon-fields": "^3.2"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6",
+        "yoast/phpunit-polyfills": "^2.0"
+    },
+    "suggest": {
+        "wp-graphql/wp-graphql": "Required at runtime (2.x, or 1.x). Install it as a WordPress plugin (wordpress.org or wpackagist-plugin/wp-graphql)."
+    },
     "autoload": {
         "psr-4": {
             "WpGraphQLCrb\\": "src/"
         }
     },
-    "require": {
-        "htmlburger/carbon-fields": "^3.2",
-        "wp-graphql/wp-graphql": "^1.1"
+    "autoload-dev": {
+        "psr-4": {
+            "WpGraphQLCrb\\Tests\\": "tests/phpunit/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "platform": {
+            "php": "7.4.33"
+        },
+        "sort-packages": true
     }
 }
