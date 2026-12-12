@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
 Modernization release: WPGraphQL 2.x, current Carbon Fields 3.x and PHP 7.4–8.4.
 
 ### Security
@@ -61,6 +63,7 @@ Modernization release: WPGraphQL 2.x, current Carbon Fields 3.x and PHP 7.4–8.
 
 - See the [git history](https://github.com/matepaiva/wp-graphql-crb/commits/master): `mediaItem` type for images, WordPress plugin bootstrap, complex fields in theme options, rich text HTML filter, `comment_meta` support and theme options.
 
-[Unreleased]: https://github.com/matepaiva/wp-graphql-crb/compare/0.0.7...HEAD
+[Unreleased]: https://github.com/matepaiva/wp-graphql-crb/compare/1.0.0...HEAD
+[1.0.0]: https://github.com/matepaiva/wp-graphql-crb/compare/0.0.7...1.0.0
 [0.0.7]: https://github.com/matepaiva/wp-graphql-crb/compare/0.0.6...0.0.7
 [0.0.6]: https://github.com/matepaiva/wp-graphql-crb/releases/tag/0.0.6
